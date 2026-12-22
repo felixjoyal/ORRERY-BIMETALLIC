@@ -47,7 +47,11 @@
     anim: "idle", // "idle" | "walk" | "jump" | "interact"
     animTime: 0,
     interactTimer: 0,
-    speed: 230,
+    maxSpeed: 250,
+    accel: 1650,
+    friction: 1400,
+    minX: 48,
+    maxX: CANVAS_WIDTH - 48,
     jumpForce: -430,
     gravity: 1150,
   };
@@ -529,14 +533,29 @@
   function updatePlayer(dt) {
     if (player.interactTimer > 0) {
       player.interactTimer = Math.max(0, player.interactTimer - dt);
-      player.vx = 0;
+      // Smoothly slow down during interaction
+      if (player.vx > 0) player.vx = Math.max(0, player.vx - player.friction * dt);
+      else if (player.vx < 0) player.vx = Math.min(0, player.vx + player.friction * dt);
     } else {
       const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-      player.vx = dir * player.speed;
-      if (dir !== 0) player.facing = dir;
+      if (dir !== 0) {
+        player.facing = dir;
+        player.vx += dir * player.accel * dt;
+        player.vx = Math.max(-player.maxSpeed, Math.min(player.maxSpeed, player.vx));
+      } else {
+        if (player.vx > 0) player.vx = Math.max(0, player.vx - player.friction * dt);
+        else if (player.vx < 0) player.vx = Math.min(0, player.vx + player.friction * dt);
+      }
     }
 
-    player.x = Math.max(48, Math.min(CANVAS_WIDTH - 48, player.x + player.vx * dt));
+    player.x += player.vx * dt;
+    if (player.x <= player.minX) {
+      player.x = player.minX;
+      player.vx = 0;
+    } else if (player.x >= player.maxX) {
+      player.x = player.maxX;
+      player.vx = 0;
+    }
 
     if (!player.onGround) {
       player.vy += player.gravity * dt;
@@ -552,7 +571,7 @@
     let nextAnim = "idle";
     if (player.interactTimer > 0) nextAnim = "interact";
     else if (!player.onGround) nextAnim = "jump";
-    else if (Math.abs(player.vx) > 1) nextAnim = "walk";
+    else if (Math.abs(player.vx) > 8) nextAnim = "walk";
 
     if (nextAnim !== player.anim) {
       player.anim = nextAnim;
