@@ -124,12 +124,16 @@
   const FLOOR_Y = 486;
 
   const state = {
+    mode: "START", // "START" | "PLAYING" | "PAUSED" | "LEVEL COMPLETE" | "GAME OVER"
     time: 0,
     speed: 1,
     paused: false,
     puzzleSolved: false,
     passageEntered: false,
     currentObjective: 0,
+    feedback: "",
+    feedbackColor: "#fde047",
+    feedbackTimer: 0,
     temperature: 0.5, // 0.0 (cool) to 1.0 (hot)
     mechanisms: [
       { name: "Epicycle Drive", temp: 0.42, targetMin: 0.35, targetMax: 0.65, phase: 0.0, rate: 0.38, latchX: 320, unlocked: false, engaged: false },
@@ -244,24 +248,38 @@
       }
     }
     if (e.code === "KeyE" || e.code === "KeyF") {
+      if (state.mode !== "PLAYING") return;
       if (player.onGround && player.interactTimer <= 0) {
         player.interactTimer = 0.48;
         player.animTime = 0;
 
-        // Interact with nearby unlocked & aligned circuit latch, or toggle speed boost
         const planetTargets = [state.planets[0], state.planets[2], state.planets[4]];
-        const latchIdx = state.mechanisms.findIndex(
-          (m) => Math.abs(player.x - m.latchX) < 38 && m.unlocked
-        );
+        const latchIdx = state.mechanisms.findIndex((m) => Math.abs(player.x - m.latchX) < 38);
         if (latchIdx !== -1) {
           const m = state.mechanisms[latchIdx];
           const p = planetTargets[latchIdx];
           const aligned = Math.sin(p.angle) > 0.35;
-          // Enforce sequential activation: latchIdx must match currentObjective (or toggle off engaged)
-          if (latchIdx === state.currentObjective && aligned && !m.engaged) {
+          if (m.engaged) {
+            setFeedback(`${m.name.toUpperCase()} ALREADY ENGAGED`, "#fde047");
+          } else if (latchIdx !== state.currentObjective) {
+            setFeedback(`OUT OF ORDER: ACTIVATE ${state.mechanisms[state.currentObjective].name.toUpperCase()}`, "#f87171");
+            playSound("hit");
+          } else if (!m.unlocked) {
+            setFeedback("LOCKED: WAIT FOR OPTIMAL TEMPERATURE", "#f87171");
+            playSound("hit");
+          } else if (!aligned) {
+            setFeedback("NOT ALIGNED: WAIT FOR PLANETARY ARM", "#f87171");
+            playSound("hit");
+          } else {
             m.engaged = true;
             state.currentObjective += 1;
             state.puzzleSolved = state.currentObjective >= state.mechanisms.length;
+            setFeedback(
+              state.puzzleSolved
+                ? "ALL MECHANISMS ALIGNED! ENTER THE PASSAGE"
+                : `${m.name.toUpperCase()} ENGAGED!`,
+              "#4ade80"
+            );
             playSound(state.puzzleSolved ? "solved" : "latch");
           }
         } else {
@@ -269,9 +287,14 @@
         }
       }
     }
-    if (e.code === "KeyP") {
+    if (e.code === "Enter" && state.mode !== "PLAYING") {
+      if (state.mode === "START") state.mode = "PLAYING";
+      else resetGame();
+    }
+    if (e.code === "KeyP" && (state.mode === "PLAYING" || state.mode === "PAUSED")) {
       state.paused = !state.paused;
-    } else if (e.code === "KeyR") {
+      state.mode = state.paused ? "PAUSED" : "PLAYING";
+    } else if (e.code === "KeyR" && state.mode === "PLAYING") {
       state.speed = -state.speed;
     }
   });
@@ -1238,12 +1261,8 @@
         player.vy = 0;
         player.onGround = true;
       } else if (player.y > CANVAS_HEIGHT + 40) {
-        // Respawn safely on the catwalk
-        player.x = 210;
-        player.y = FLOOR_Y;
-        player.vx = 0;
-        player.vy = 0;
-        player.onGround = true;
+        state.mode = "GAME OVER";
+        playSound("tileDrop");
       }
     } else if (player.y < FLOOR_Y) {
       // Walked off an elevated platform
@@ -1291,10 +1310,100 @@
     }
   }
 
+  function setFeedback(text, color = "#fde047") {
+    state.feedback = text;
+    state.feedbackColor = color;
+    state.feedbackTimer = 2.2;
+  }
+
+  function resetGame() {
+    state.mode = "PLAYING";
+    state.paused = false;
+    state.puzzleSolved = false;
+    state.passageEntered = false;
+    state.currentObjective = 0;
+    state.feedback = "";
+    state.feedbackTimer = 0;
+    state.speed = 1;
+    player.x = 210;
+    player.y = FLOOR_Y;
+    player.vx = 0;
+    player.vy = 0;
+    player.onGround = true;
+    for (const m of state.mechanisms) {
+      m.engaged = false;
+      m.unlocked = false;
+    }
+    for (const t of state.unstableTiles) {
+      t.removed = false;
+      t.triggered = false;
+      t.countdown = 2.0;
+      t.instability = 0;
+      t.respawnTimer = 0;
+    }
+  }
+
+  function drawStateOverlay() {
+    if (state.feedbackTimer > 0 && state.mode === "PLAYING") {
+      ctx.save();
+      ctx.font = "700 13px Georgia, serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = state.feedbackColor;
+      ctx.shadowColor = "rgba(0,0,0,0.9)";
+      ctx.shadowBlur = 6;
+      ctx.fillText(state.feedback, CX, FLOOR_Y - 108);
+      ctx.restore();
+    }
+
+    if (state.mode === "PLAYING") return;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(9, 6, 4, 0.72)";
+    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    ctx.textAlign = "center";
+
+    let title = "";
+    let subtitle = "";
+    let hint = "";
+    if (state.mode === "START") {
+      title = "CELESTIAL OBSERVATORY";
+      subtitle = "Align planetary arms and thermal latches in sequence to unlock the passage.";
+      hint = "Press ENTER to Start";
+    } else if (state.mode === "PAUSED") {
+      title = "PAUSED";
+      subtitle = "Observatory clockwork halted.";
+      hint = "Press P to Resume";
+    } else if (state.mode === "LEVEL COMPLETE") {
+      title = "LEVEL COMPLETE";
+      subtitle = "You unlocked and entered the Ancient Brass Passage!";
+      hint = "Press ENTER to Play Again";
+    } else if (state.mode === "GAME OVER") {
+      title = "GAME OVER";
+      subtitle = "You fell through an unstable observatory tile.";
+      hint = "Press ENTER to Try Again";
+    }
+
+    ctx.fillStyle = state.mode === "GAME OVER" ? "#f87171" : "#fde047";
+    ctx.font = "700 40px Georgia, serif";
+    ctx.fillText(title, CX, CY - 24);
+    ctx.fillStyle = "#e6d5b8";
+    ctx.font = "16px Georgia, serif";
+    ctx.fillText(subtitle, CX, CY + 14);
+    ctx.fillStyle = "#7dd3fc";
+    ctx.font = "600 15px Georgia, serif";
+    ctx.fillText(hint, CX, CY + 52);
+    ctx.restore();
+  }
+
   function update(dt) {
+    if (state.feedbackTimer > 0) {
+      state.feedbackTimer = Math.max(0, state.feedbackTimer - dt);
+    }
     for (const s of state.stars) {
       s.phase += s.speed * dt;
     }
+    if (state.mode !== "PLAYING") return;
+
     updatePlayer(dt);
 
     if (state.paused) return;
@@ -1384,6 +1493,7 @@
       }
     } else if (Math.abs(player.x - gateX) < 30 && !state.passageEntered) {
       state.passageEntered = true;
+      state.mode = "LEVEL COMPLETE";
       playSound("solved");
     }
     ctx.font = "600 9px Georgia, serif";
@@ -1395,6 +1505,7 @@
     drawCircuitLatches();
     drawPlayer();
     drawHUD();
+    drawStateOverlay();
   }
 
   let lastTime = 0;
