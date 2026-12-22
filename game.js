@@ -443,6 +443,49 @@
     ctx.restore();
   }
 
+  function drawMechanicalNetwork() {
+    // Map each mechanism to a planetary epicycle pivot
+    const planetTargets = [state.planets[0], state.planets[2], state.planets[4]];
+    const bimetallicNode = { x: 785, y: 285 };
+
+    ctx.save();
+    state.mechanisms.forEach((m, idx) => {
+      const p = planetTargets[idx];
+      const ex = CX + Math.cos(p.angle) * p.orbit;
+      const ey = CY + Math.sin(p.angle) * p.orbit;
+      const lx = m.latchX;
+      const ly = FLOOR_Y - 14;
+
+      const active = m.unlocked || m.engaged;
+      const color = m.engaged ? "#fde047" : m.unlocked ? "#4ade80" : "rgba(184, 137, 62, 0.2)";
+
+      ctx.strokeStyle = color;
+      ctx.lineWidth = active ? 2 : 1;
+
+      if (active) {
+        ctx.setLineDash([7, 6]);
+        ctx.lineDashOffset = -state.time * (m.engaged ? 48 : 26);
+      } else {
+        ctx.setLineDash([]);
+      }
+
+      // Latch -> Epicycle pivot
+      ctx.beginPath();
+      ctx.moveTo(lx, ly);
+      ctx.quadraticCurveTo(lx, (ly + ey) * 0.5, ex, ey);
+      ctx.stroke();
+
+      // Latch -> Bimetallic thermal node
+      ctx.beginPath();
+      ctx.moveTo(lx, ly);
+      ctx.quadraticCurveTo((lx + bimetallicNode.x) * 0.5, FLOOR_Y - 70, bimetallicNode.x, bimetallicNode.y + 40);
+      ctx.stroke();
+    });
+
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
   function drawCircuitLatches() {
     for (const m of state.mechanisms) {
       const x = m.latchX;
@@ -895,6 +938,7 @@
 
     drawDecorativeMachinery();
     drawBimetallicSystem();
+    drawMechanicalNetwork();
 
     // Brass observatory catwalk floor
     ctx.fillStyle = "#1a120a";
