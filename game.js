@@ -10,6 +10,68 @@
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
 
+  // Lightweight Web Audio API sound synthesizer
+  let audioCtx = null;
+  function ensureAudio() {
+    if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+  }
+
+  function playSound(type) {
+    ensureAudio();
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    if (type === "jump") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.exponentialRampToValueAtTime(420, now + 0.12);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      osc.start(now);
+      osc.stop(now + 0.15);
+    } else if (type === "tileWarn") {
+      osc.type = "square";
+      osc.frequency.setValueAtTime(520, now);
+      gain.gain.setValueAtTime(0.04, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+      osc.start(now);
+      osc.stop(now + 0.09);
+    } else if (type === "tileDrop") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(140, now);
+      osc.frequency.exponentialRampToValueAtTime(52, now + 0.22);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      osc.start(now);
+      osc.stop(now + 0.25);
+    } else if (type === "hit") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(180, now);
+      osc.frequency.exponentialRampToValueAtTime(75, now + 0.16);
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      osc.start(now);
+      osc.stop(now + 0.19);
+    } else {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(type === "solved" ? 587 : 440, now);
+      osc.frequency.exponentialRampToValueAtTime(type === "solved" ? 880 : 660, now + 0.18);
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      osc.start(now);
+      osc.stop(now + 0.23);
+    }
+  }
+
   function configureCanvas() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.floor(CANVAS_WIDTH * dpr);
@@ -524,12 +586,15 @@
       const color = m.engaged ? "#fde047" : m.unlocked ? "#4ade80" : "rgba(184, 137, 62, 0.2)";
 
       ctx.strokeStyle = color;
-      ctx.lineWidth = active ? 2 : 1;
+      ctx.lineWidth = active ? 2.4 : 1;
 
       if (active) {
+        ctx.shadowColor = color;
+        ctx.shadowBlur = m.engaged ? 12 : 7;
         ctx.setLineDash([7, 6]);
         ctx.lineDashOffset = -state.time * (m.engaged ? 48 : 26);
       } else {
+        ctx.shadowBlur = 0;
         ctx.setLineDash([]);
       }
 
@@ -1120,6 +1185,7 @@
       if (steppedOn && !tile.triggered) {
         tile.triggered = true;
         tile.countdown = 2.0;
+        playSound("tileWarn");
       }
 
       if (tile.triggered) {
@@ -1129,6 +1195,7 @@
         if (tile.countdown <= 0) {
           tile.removed = true;
           tile.respawnTimer = 3.5;
+          playSound("tileDrop");
         }
       } else {
         tile.instability = Math.max(0, tile.instability - dt * 2.0);
@@ -1190,6 +1257,7 @@
       const hitY = player.y > obs.y - obs.h / 2 && player.y - 44 < obs.y + obs.h / 2;
       if (hitX && hitY) {
         obstacleHit = true;
+        playSound("hit");
         const pushDir = player.x < obs.x ? -1 : 1;
         player.vx = pushDir * 240;
         player.vy = -210;
