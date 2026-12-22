@@ -1,10 +1,11 @@
 (() => {
   "use strict";
 
-  // 1. Canvas setup & dimensions
   const CANVAS_WIDTH = 960;
   const CANVAS_HEIGHT = 540;
-  const MAX_DT = 0.05; // Clamp frame delta to keep motion stable
+  const MAX_DT = 0.05;
+  const CX = CANVAS_WIDTH / 2;
+  const CY = CANVAS_HEIGHT / 2;
 
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
@@ -16,422 +17,395 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  // 2. Input state
-  const input = {
-    left: false,
-    right: false,
-    pointerX: null,
-  };
-
-  window.addEventListener("keydown", (event) => {
-    if (event.code === "ArrowLeft" || event.code === "KeyA") input.left = true;
-    if (event.code === "ArrowRight" || event.code === "KeyD") input.right = true;
-
-    if (event.code === "Space" || event.code === "Enter") {
-      if (state.mode !== "playing") {
-        startGame();
-      }
-    }
-  });
-
-  window.addEventListener("keyup", (event) => {
-    if (event.code === "ArrowLeft" || event.code === "KeyA") input.left = false;
-    if (event.code === "ArrowRight" || event.code === "KeyD") input.right = false;
-  });
-
-  canvas.addEventListener("pointermove", (event) => {
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = CANVAS_WIDTH / rect.width;
-    input.pointerX = (event.clientX - rect.left) * scaleX;
-  });
-
-  canvas.addEventListener("pointerleave", () => {
-    input.pointerX = null;
-  });
-
-  canvas.addEventListener("pointerdown", () => {
-    if (state.mode !== "playing") {
-      startGame();
-    }
-  });
-
-  window.addEventListener("resize", configureCanvas);
-
-  // 3. Game state & initialization
-  const STORAGE_KEY = "starlight_catcher_best_v1";
-
+  // Observatory state
   const state = {
-    mode: "title", // "title" | "playing" | "gameover"
-    score: 0,
-    best: Number(localStorage.getItem(STORAGE_KEY) || 0),
-    lives: 3,
-    elapsed: 0,
-    spawnTimer: 0,
-    shake: 0,
-    player: {
-      x: CANVAS_WIDTH / 2,
-      y: CANVAS_HEIGHT - 54,
-      width: 96,
-      height: 18,
-      speed: 520,
-    },
-    items: [],
-    particles: [],
-    bgStars: [],
+    time: 0,
+    speed: 1,
+    paused: false,
+    stars: [],
+    gears: [],
+    rings: [],
+    planets: [],
   };
 
-  function createBackgroundStars(count = 72) {
+  function createStars(count = 95) {
     const stars = [];
     for (let i = 0; i < count; i += 1) {
       stars.push({
         x: Math.random() * CANVAS_WIDTH,
-        y: Math.random() * (CANVAS_HEIGHT - 80),
-        radius: 0.7 + Math.random() * 1.8,
-        alpha: 0.3 + Math.random() * 0.65,
-        twinkleSpeed: 1 + Math.random() * 2.5,
+        y: Math.random() * CANVAS_HEIGHT,
+        r: 0.6 + Math.random() * 1.5,
+        alpha: 0.25 + Math.random() * 0.65,
         phase: Math.random() * Math.PI * 2,
+        speed: 0.8 + Math.random() * 1.8,
       });
     }
     return stars;
   }
 
-  function initGame() {
+  function initObservatory() {
     configureCanvas();
-    state.bgStars = createBackgroundStars();
-    state.mode = "title";
-    state.score = 0;
-    state.lives = 3;
-    state.elapsed = 0;
-    state.spawnTimer = 0.6;
-    state.shake = 0;
-    state.items = [];
-    state.particles = [];
-    state.player.x = CANVAS_WIDTH / 2;
+    state.stars = createStars();
+
+    // Interlocking astronomical gears
+    state.gears = [
+      { x: 155, y: 120, r: 58, teeth: 18, speed: 0.35, color: "#8c6530", rim: "#d4a656" },
+      { x: 245, y: 162, r: 38, teeth: 12, speed: -0.525, color: "#6e4d23", rim: "#c49345" },
+      { x: 805, y: 125, r: 64, teeth: 20, speed: -0.28, color: "#7f5b2b", rim: "#d9ab5a" },
+      { x: 720, y: 180, r: 34, teeth: 11, speed: 0.509, color: "#674821", rim: "#be8c3f" },
+      { x: 150, y: 420, r: 52, teeth: 16, speed: -0.32, color: "#785527", rim: "#cfa04e" },
+      { x: 810, y: 415, r: 50, teeth: 16, speed: 0.34, color: "#855e2c", rim: "#d4a656" },
+      // Central drive gear beneath the sun
+      { x: CX, y: CY, r: 44, teeth: 14, speed: 0.45, color: "#9c7236", rim: "#e5ba68" },
+    ];
+
+    // Rotating armillary / zodiac rings
+    state.rings = [
+      { r: 235, width: 10, speed: 0.08, ticks: 72, dashed: false, alpha: 0.85 },
+      { r: 198, width: 6, speed: -0.13, ticks: 48, dashed: true, alpha: 0.72 },
+      { r: 158, width: 8, speed: 0.19, ticks: 36, dashed: false, alpha: 0.8 },
+      { r: 116, width: 5, speed: -0.25, ticks: 24, dashed: true, alpha: 0.7 },
+      { r: 74, width: 5, speed: 0.33, ticks: 16, dashed: false, alpha: 0.78 },
+    ];
+
+    // Mechanical brass planets
+    state.planets = [
+      { name: "Mercury", orbit: 74, size: 7, speed: 1.45, angle: 0.4, body: "#c99a5b", band: "#f1d39b", hasRing: false },
+      { name: "Venus", orbit: 116, size: 11, speed: 0.92, angle: 2.1, body: "#d49b4b", band: "#ffe0a3", hasRing: false },
+      { name: "Terra", orbit: 158, size: 13, speed: 0.62, angle: 4.0, body: "#4f7c82", band: "#8ec5c9", hasRing: false, moon: true },
+      { name: "Mars", orbit: 198, size: 10, speed: 0.44, angle: 1.1, body: "#b55d3d", band: "#e58c68", hasRing: false },
+      { name: "Saturnus", orbit: 235, size: 16, speed: 0.27, angle: 5.1, body: "#c79a4c", band: "#f4d58d", hasRing: true },
+    ];
   }
 
-  function startGame() {
-    state.mode = "playing";
-    state.score = 0;
-    state.lives = 3;
-    state.elapsed = 0;
-    state.spawnTimer = 0.4;
-    state.shake = 0;
-    state.items = [];
-    state.particles = [];
-    state.player.x = CANVAS_WIDTH / 2;
-  }
-
-  // 4. Entities & helpers
-  function spawnItem() {
-    const hazardChance = Math.min(0.45, 0.22 + state.elapsed * 0.004);
-    const isHazard = Math.random() < hazardChance;
-    const radius = isHazard ? 14 + Math.random() * 10 : 10 + Math.random() * 4;
-    const baseSpeed = isHazard ? 190 : 155;
-    const speedRamp = Math.min(260, state.elapsed * 6);
-
-    state.items.push({
-      type: isHazard ? "hazard" : "star",
-      x: 32 + Math.random() * (CANVAS_WIDTH - 64),
-      y: -radius - 8,
-      radius,
-      vy: baseSpeed + speedRamp + Math.random() * 65,
-      rot: Math.random() * Math.PI * 2,
-      vRot: (Math.random() - 0.5) * 3.5,
-    });
-  }
-
-  function spawnBurst(x, y, color, count = 12) {
-    for (let i = 0; i < count; i += 1) {
-      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
-      const speed = 70 + Math.random() * 170;
-      state.particles.push({
-        x,
-        y,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed,
-        life: 0.4 + Math.random() * 0.25,
-        maxLife: 0.65,
-        size: 2 + Math.random() * 3,
-        color,
-      });
+  // Controls: Space/Click pauses, ArrowUp/Down adjusts speed, R reverses
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "Space") {
+      state.paused = !state.paused;
+    } else if (e.code === "ArrowUp") {
+      state.speed = Math.min(4, +(state.speed + 0.25).toFixed(2));
+    } else if (e.code === "ArrowDown") {
+      state.speed = Math.max(0.25, +(state.speed - 0.25).toFixed(2));
+    } else if (e.code === "KeyR") {
+      state.speed = -state.speed;
     }
-  }
+  });
 
-  function clamp(value, min, max) {
-    return Math.max(min, Math.min(max, value));
-  }
+  canvas.addEventListener("pointerdown", () => {
+    state.paused = !state.paused;
+  });
 
-  // 5. Update step
-  function update(dt) {
-    // Always animate background twinkling
-    for (const star of state.bgStars) {
-      star.phase += star.twinkleSpeed * dt;
-    }
+  window.addEventListener("resize", configureCanvas);
 
-    if (state.shake > 0) {
-      state.shake = Math.max(0, state.shake - dt * 28);
-    }
-
-    // Update particles even on game over so final bursts finish cleanly
-    for (let i = state.particles.length - 1; i >= 0; i -= 1) {
-      const p = state.particles[i];
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.vy += 180 * dt;
-      p.life -= dt;
-      if (p.life <= 0) state.particles.splice(i, 1);
-    }
-
-    if (state.mode !== "playing") return;
-
-    state.elapsed += dt;
-
-    // Player movement (keyboard overrides pointer when held)
-    const p = state.player;
-    const moveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-    if (moveDir !== 0) {
-      p.x += moveDir * p.speed * dt;
-    } else if (input.pointerX !== null) {
-      const delta = input.pointerX - p.x;
-      p.x += clamp(delta * 10 * dt, -p.speed * dt, p.speed * dt);
-    }
-    p.x = clamp(p.x, p.width / 2 + 12, CANVAS_WIDTH - p.width / 2 - 12);
-
-    // Spawn falling stars and hazards
-    state.spawnTimer -= dt;
-    if (state.spawnTimer <= 0) {
-      spawnItem();
-      const nextInterval = Math.max(0.28, 0.85 - state.elapsed * 0.012);
-      state.spawnTimer = nextInterval * (0.8 + Math.random() * 0.4);
-    }
-
-    // Update falling items & check collisions
-    const halfW = p.width / 2;
-    const halfH = p.height / 2;
-
-    for (let i = state.items.length - 1; i >= 0; i -= 1) {
-      const item = state.items[i];
-      item.y += item.vy * dt;
-      item.rot += item.vRot * dt;
-
-      const closestX = clamp(item.x, p.x - halfW, p.x + halfW);
-      const closestY = clamp(item.y, p.y - halfH, p.y + halfH);
-      const dx = item.x - closestX;
-      const dy = item.y - closestY;
-      const hit = dx * dx + dy * dy <= item.radius * item.radius;
-
-      if (hit) {
-        if (item.type === "star") {
-          state.score += 10;
-          if (state.score > state.best) {
-            state.best = state.score;
-            localStorage.setItem(STORAGE_KEY, String(state.best));
-          }
-          spawnBurst(item.x, item.y, "#fde047", 12);
-        } else {
-          state.lives -= 1;
-          state.shake = 10;
-          spawnBurst(item.x, item.y, "#f87171", 16);
-          if (state.lives <= 0) {
-            state.mode = "gameover";
-          }
-        }
-        state.items.splice(i, 1);
-        continue;
-      }
-
-      if (item.y - item.radius > CANVAS_HEIGHT) {
-        if (item.type === "star") {
-          state.lives -= 1;
-          state.shake = 6;
-          if (state.lives <= 0) {
-            state.mode = "gameover";
-          }
-        }
-        state.items.splice(i, 1);
-      }
-    }
-  }
-
-  // 6. Rendering
+  // Drawing helpers
   function drawBackground() {
-    const grad = ctx.createLinearGradient(0, 0, 0, CANVAS_HEIGHT);
-    grad.addColorStop(0, "#0b1428");
-    grad.addColorStop(0.55, "#111f3f");
-    grad.addColorStop(1, "#1b2847");
-    ctx.fillStyle = grad;
+    const bg = ctx.createRadialGradient(CX, CY, 30, CX, CY, 540);
+    bg.addColorStop(0, "#24190e");
+    bg.addColorStop(0.55, "#140e09");
+    bg.addColorStop(1, "#090604");
+    ctx.fillStyle = bg;
     ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
-    // Subtle moon glow
-    const glow = ctx.createRadialGradient(760, 120, 10, 760, 120, 220);
-    glow.addColorStop(0, "rgba(186, 230, 253, 0.22)");
-    glow.addColorStop(1, "rgba(186, 230, 253, 0)");
-    ctx.fillStyle = glow;
-    ctx.fillRect(540, 0, 420, 340);
-
-    // Twinkling stars
-    for (const s of state.bgStars) {
-      const a = s.alpha * (0.6 + 0.4 * Math.sin(s.phase));
-      ctx.fillStyle = `rgba(226, 232, 240, ${a.toFixed(3)})`;
+    // Subtle astronomical starfield
+    for (const s of state.stars) {
+      const a = s.alpha * (0.65 + 0.35 * Math.sin(s.phase));
+      ctx.fillStyle = `rgba(248, 227, 178, ${a.toFixed(3)})`;
       ctx.beginPath();
-      ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Horizon ground strip
-    ctx.fillStyle = "#0b1222";
-    ctx.fillRect(0, CANVAS_HEIGHT - 28, CANVAS_WIDTH, 28);
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.28)";
-    ctx.lineWidth = 2;
+    // Engraved celestial coordinate grid
+    ctx.save();
+    ctx.strokeStyle = "rgba(212, 166, 86, 0.12)";
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(0, CANVAS_HEIGHT - 28);
-    ctx.lineTo(CANVAS_WIDTH, CANVAS_HEIGHT - 28);
+    ctx.moveTo(0, CY);
+    ctx.lineTo(CANVAS_WIDTH, CY);
+    ctx.moveTo(CX, 0);
+    ctx.lineTo(CX, CANVAS_HEIGHT);
     ctx.stroke();
-  }
 
-  function drawStar(x, y, radius, rotation) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(rotation);
-    ctx.fillStyle = "#fde047";
-    ctx.shadowColor = "rgba(253, 224, 71, 0.7)";
-    ctx.shadowBlur = 12;
     ctx.beginPath();
-    for (let i = 0; i < 10; i += 1) {
-      const r = i % 2 === 0 ? radius : radius * 0.45;
-      const angle = (Math.PI / 5) * i - Math.PI / 2;
-      if (i === 0) ctx.moveTo(Math.cos(angle) * r, Math.sin(angle) * r);
-      else ctx.lineTo(Math.cos(angle) * r, Math.sin(angle) * r);
-    }
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  }
-
-  function drawHazard(x, y, radius, rotation) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(rotation);
-    ctx.fillStyle = "#ef4444";
-    ctx.strokeStyle = "#fca5a5";
-    ctx.lineWidth = 2;
-    ctx.shadowColor = "rgba(239, 68, 68, 0.55)";
-    ctx.shadowBlur = 10;
-    ctx.beginPath();
-    const sides = 7;
-    for (let i = 0; i < sides; i += 1) {
-      const angle = (Math.PI * 2 * i) / sides;
-      const r = i % 2 === 0 ? radius : radius * 0.78;
-      if (i === 0) ctx.moveTo(Math.cos(angle) * r, Math.sin(angle) * r);
-      else ctx.lineTo(Math.cos(angle) * r, Math.sin(angle) * r);
-    }
-    ctx.closePath();
-    ctx.fill();
+    ctx.arc(CX, CY, 270, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   }
 
-  function drawPlayer() {
-    const p = state.player;
+  function drawGear(g, angle) {
     ctx.save();
-    ctx.shadowColor = "rgba(56, 189, 248, 0.65)";
-    ctx.shadowBlur = 14;
-    ctx.fillStyle = "#38bdf8";
+    ctx.translate(g.x, g.y);
+    ctx.rotate(angle);
+
+    const outerR = g.r + 7;
+    const innerR = g.r - 4;
+    const step = (Math.PI * 2) / g.teeth;
+
+    // Gear teeth
+    ctx.fillStyle = g.color;
+    ctx.strokeStyle = g.rim;
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(p.x - p.width / 2, p.y - p.height / 2, p.width, p.height, 9);
+    for (let i = 0; i < g.teeth; i += 1) {
+      const a0 = i * step;
+      const a1 = a0 + step * 0.22;
+      const a2 = a0 + step * 0.48;
+      const a3 = a0 + step * 0.7;
+      if (i === 0) ctx.moveTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
+      else ctx.lineTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
+      ctx.lineTo(Math.cos(a1) * outerR, Math.sin(a1) * outerR);
+      ctx.lineTo(Math.cos(a2) * outerR, Math.sin(a2) * outerR);
+      ctx.lineTo(Math.cos(a3) * innerR, Math.sin(a3) * innerR);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Cutout spokes
+    ctx.fillStyle = "#120d08";
+    const spokes = 6;
+    for (let i = 0; i < spokes; i += 1) {
+      const a = (Math.PI * 2 * i) / spokes;
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * (g.r * 0.55), Math.sin(a) * (g.r * 0.55), g.r * 0.17, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(229, 186, 104, 0.45)";
+      ctx.stroke();
+    }
+
+    // Center hub & axle rivet
+    ctx.fillStyle = g.rim;
+    ctx.beginPath();
+    ctx.arc(0, 0, g.r * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#3a2812";
+    ctx.beginPath();
+    ctx.arc(0, 0, g.r * 0.08, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = "rgba(224, 242, 254, 0.85)";
-    ctx.beginPath();
-    ctx.roundRect(p.x - p.width / 2 + 12, p.y - p.height / 2 + 3, p.width - 24, 4, 2);
-    ctx.fill();
     ctx.restore();
   }
 
-  function drawParticles() {
-    for (const p of state.particles) {
-      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
-      ctx.fillStyle = p.color;
+  function drawRing(ring, angle) {
+    ctx.save();
+    ctx.translate(CX, CY);
+    ctx.rotate(angle);
+    ctx.globalAlpha = ring.alpha;
+
+    ctx.strokeStyle = "#b8893e";
+    ctx.lineWidth = ring.width;
+    if (ring.dashed) ctx.setLineDash([12, 8]);
+    ctx.beginPath();
+    ctx.arc(0, 0, ring.r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Degree tick marks
+    ctx.strokeStyle = "#f0cb82";
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < ring.ticks; i += 1) {
+      const a = (Math.PI * 2 * i) / ring.ticks;
+      const len = i % 3 === 0 ? 8 : 4;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.moveTo(Math.cos(a) * (ring.r - len), Math.sin(a) * (ring.r - len));
+      ctx.lineTo(Math.cos(a) * (ring.r + len * 0.4), Math.sin(a) * (ring.r + len * 0.4));
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  function drawSun() {
+    ctx.save();
+    ctx.translate(CX, CY);
+
+    // Warm brass/amber aura
+    const aura = ctx.createRadialGradient(0, 0, 8, 0, 0, 56);
+    aura.addColorStop(0, "rgba(255, 224, 130, 0.95)");
+    aura.addColorStop(0.5, "rgba(234, 162, 54, 0.45)");
+    aura.addColorStop(1, "rgba(234, 162, 54, 0)");
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(0, 0, 56, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Mechanical sun sphere
+    const sunGrad = ctx.createRadialGradient(-6, -6, 3, 0, 0, 22);
+    sunGrad.addColorStop(0, "#fff4c2");
+    sunGrad.addColorStop(0.65, "#eab349");
+    sunGrad.addColorStop(1, "#9a6318");
+    ctx.fillStyle = sunGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, 22, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "#f7d788";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawPlanet(p) {
+    const px = CX + Math.cos(p.angle) * p.orbit;
+    const py = CY + Math.sin(p.angle) * p.orbit;
+
+    // Brass mechanical arm from center to planet
+    ctx.save();
+    ctx.strokeStyle = "rgba(212, 166, 86, 0.35)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(CX, CY);
+    ctx.lineTo(px, py);
+    ctx.stroke();
+
+    // Planet body
+    const grad = ctx.createRadialGradient(px - p.size * 0.3, py - p.size * 0.3, 2, px, py, p.size);
+    grad.addColorStop(0, p.band);
+    grad.addColorStop(0.65, p.body);
+    grad.addColorStop(1, "#2b1d0e");
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(px, py, p.size, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Brass bezel around planet
+    ctx.strokeStyle = "#e5ba68";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Saturn-style mechanical ring
+    if (p.hasRing) {
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(-0.35);
+      ctx.strokeStyle = "#e9c476";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, p.size * 1.8, p.size * 0.55, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Moon for Terra
+    if (p.moon) {
+      const ma = state.time * 3.2;
+      const mx = px + Math.cos(ma) * (p.size + 10);
+      const my = py + Math.sin(ma) * (p.size + 10);
+      ctx.fillStyle = "#d9cdb8";
+      ctx.beginPath();
+      ctx.arc(mx, my, 3.2, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.globalAlpha = 1;
+
+    ctx.restore();
+  }
+
+  function drawDecorativeMachinery() {
+    // Corner brass brackets with rivets
+    const corners = [
+      [18, 18, 1, 1],
+      [CANVAS_WIDTH - 18, 18, -1, 1],
+      [18, CANVAS_HEIGHT - 18, 1, -1],
+      [CANVAS_WIDTH - 18, CANVAS_HEIGHT - 18, -1, -1],
+    ];
+    ctx.strokeStyle = "#b8893e";
+    ctx.fillStyle = "#e5ba68";
+    ctx.lineWidth = 2;
+
+    for (const [x, y, sx, sy] of corners) {
+      ctx.beginPath();
+      ctx.moveTo(x, y + 32 * sy);
+      ctx.lineTo(x, y);
+      ctx.lineTo(x + 32 * sx, y);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(x + 8 * sx, y + 8 * sy, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Swinging brass pendulum on the left
+    const pendAngle = Math.sin(state.time * 1.8) * 0.22;
+    ctx.save();
+    ctx.translate(72, 220);
+    ctx.rotate(pendAngle);
+    ctx.strokeStyle = "#c99a4b";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, 120);
+    ctx.stroke();
+    ctx.fillStyle = "#e5ba68";
+    ctx.beginPath();
+    ctx.arc(0, 120, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Astrolabe sighting needle on the right
+    ctx.save();
+    ctx.translate(CANVAS_WIDTH - 72, CY);
+    ctx.rotate(Math.sin(state.time * 0.5) * 0.35);
+    ctx.strokeStyle = "#d4a656";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -58);
+    ctx.lineTo(0, 58);
+    ctx.stroke();
+    ctx.fillStyle = "#e5ba68";
+    ctx.beginPath();
+    ctx.arc(0, 0, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   function drawHUD() {
-    ctx.fillStyle = "#e6eefc";
-    ctx.font = "600 18px system-ui, sans-serif";
+    ctx.fillStyle = "#f3dfb6";
+    ctx.font = "600 16px Georgia, serif";
     ctx.textAlign = "left";
-    ctx.fillText(`Score: ${state.score}`, 22, 34);
-    ctx.fillStyle = "#94a3b8";
-    ctx.font = "500 15px system-ui, sans-serif";
-    ctx.fillText(`Best: ${state.best}`, 22, 56);
+    ctx.fillText("ANCIENT BRASS CELESTIAL OBSERVATORY", 34, 38);
 
-    ctx.textAlign = "right";
-    ctx.fillStyle = "#f87171";
-    ctx.font = "600 18px system-ui, sans-serif";
-    ctx.fillText("♥".repeat(Math.max(0, state.lives)), CANVAS_WIDTH - 22, 34);
+    ctx.fillStyle = "#c49d5a";
+    ctx.font = "13px Georgia, serif";
+    const status = state.paused ? "PAUSED" : `SPEED ${state.speed.toFixed(2)}x`;
+    ctx.fillText(`${status}  •  Click/Space: Pause  •  Up/Down: Speed  •  R: Reverse`, 34, CANVAS_HEIGHT - 26);
   }
 
-  function drawOverlay(title, subtitle, hint) {
-    ctx.fillStyle = "rgba(7, 11, 20, 0.56)";
-    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+  function update(dt) {
+    for (const s of state.stars) {
+      s.phase += s.speed * dt;
+    }
+    if (state.paused) return;
 
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#f8fafc";
-    ctx.font = "700 44px system-ui, sans-serif";
-    ctx.fillText(title, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 28);
+    const scaledDt = dt * state.speed;
+    state.time += scaledDt;
 
-    ctx.fillStyle = "#cbd5e1";
-    ctx.font = "500 18px system-ui, sans-serif";
-    ctx.fillText(subtitle, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 12);
-
-    ctx.fillStyle = "#38bdf8";
-    ctx.font = "600 16px system-ui, sans-serif";
-    ctx.fillText(hint, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 54);
+    for (const p of state.planets) {
+      p.angle += p.speed * scaledDt;
+    }
   }
 
   function render() {
-    ctx.save();
-    if (state.shake > 0) {
-      const dx = (Math.random() - 0.5) * state.shake;
-      const dy = (Math.random() - 0.5) * state.shake;
-      ctx.translate(dx, dy);
-    }
-
     drawBackground();
 
-    for (const item of state.items) {
-      if (item.type === "star") drawStar(item.x, item.y, item.radius, item.rot);
-      else drawHazard(item.x, item.y, item.radius, item.rot);
+    for (const g of state.gears) {
+      drawGear(g, state.time * g.speed);
     }
 
-    drawPlayer();
-    drawParticles();
+    for (const ring of state.rings) {
+      drawRing(ring, state.time * ring.speed);
+    }
+
+    drawSun();
+
+    for (const p of state.planets) {
+      drawPlanet(p);
+    }
+
+    drawDecorativeMachinery();
     drawHUD();
-
-    if (state.mode === "title") {
-      drawOverlay(
-        "Starlight Catcher",
-        "Move with Arrow/WASD keys or your pointer. Catch stars, dodge red rocks.",
-        "Click or press Space / Enter to start"
-      );
-    } else if (state.mode === "gameover") {
-      drawOverlay(
-        "Game Over",
-        `Score: ${state.score}   •   Best: ${state.best}`,
-        "Click or press Space / Enter to play again"
-      );
-    }
-
-    ctx.restore();
   }
 
-  // 7. Main rendering loop
   let lastTime = 0;
-
   function loop(timestamp) {
     if (!lastTime) lastTime = timestamp;
     const dt = Math.min(MAX_DT, (timestamp - lastTime) / 1000);
@@ -442,6 +416,6 @@
     requestAnimationFrame(loop);
   }
 
-  initGame();
+  initObservatory();
   requestAnimationFrame(loop);
 })();

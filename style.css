@@ -7,9 +7,9 @@
 html,
 body {
   height: 100%;
-  background: #070b14;
-  color: #e6eefc;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: #0d0906;
+  color: #f3e3c3;
+  font-family: Georgia, "Times New Roman", serif;
   overflow: hidden;
 }
 
@@ -25,9 +25,11 @@ body {
   height: auto;
   aspect-ratio: 16 / 9;
   display: block;
-  border-radius: 14px;
-  border: 1px solid rgba(148, 163, 184, 0.28);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
-  background: #0b1224;
+  border-radius: 12px;
+  border: 2px solid #7c5a2b;
+  box-shadow:
+    0 26px 70px rgba(0, 0, 0, 0.78),
+    inset 0 0 36px rgba(212, 162, 76, 0.14);
+  background: #120d08;
   cursor: pointer;
 }
