@@ -24,6 +24,7 @@
     time: 0,
     speed: 1,
     paused: false,
+    puzzleSolved: false,
     temperature: 0.5, // 0.0 (cool) to 1.0 (hot)
     mechanisms: [
       { name: "Epicycle Drive", temp: 0.42, targetMin: 0.35, targetMax: 0.65, phase: 0.0, rate: 0.38, latchX: 320, unlocked: false, engaged: false },
@@ -142,12 +143,19 @@
         player.interactTimer = 0.48;
         player.animTime = 0;
 
-        // Interact with nearby unlocked circuit latch, or toggle speed boost
-        const nearbyLatch = state.mechanisms.find(
+        // Interact with nearby unlocked & aligned circuit latch, or toggle speed boost
+        const planetTargets = [state.planets[0], state.planets[2], state.planets[4]];
+        const latchIdx = state.mechanisms.findIndex(
           (m) => Math.abs(player.x - m.latchX) < 38 && m.unlocked
         );
-        if (nearbyLatch) {
-          nearbyLatch.engaged = !nearbyLatch.engaged;
+        if (latchIdx !== -1) {
+          const m = state.mechanisms[latchIdx];
+          const p = planetTargets[latchIdx];
+          const aligned = Math.sin(p.angle) > 0.35;
+          if (aligned || m.engaged) {
+            m.engaged = !m.engaged;
+            state.puzzleSolved = state.mechanisms.every((mech) => mech.engaged);
+          }
         } else {
           state.speed = state.speed === 1 ? 2.25 : 1;
         }
@@ -635,10 +643,19 @@
 
       // Prompt when player is near
       if (near) {
+        const planetTargets = [state.planets[0], state.planets[2], state.planets[4]];
+        const idx = state.mechanisms.indexOf(m);
+        const aligned = Math.sin(planetTargets[idx].angle) > 0.35;
         ctx.font = "600 10px Georgia, serif";
         ctx.textAlign = "center";
-        ctx.fillStyle = m.unlocked ? "#4ade80" : "#f87171";
-        const label = m.unlocked ? (m.engaged ? "[E] DISENGAGE" : "[E] ENGAGE") : "LOCKED";
+        ctx.fillStyle = m.engaged ? "#fde047" : m.unlocked && aligned ? "#4ade80" : "#f87171";
+        const label = m.engaged
+          ? "[E] ENGAGED"
+          : !m.unlocked
+            ? "LOCKED (TEMP)"
+            : aligned
+              ? "[E] ENGAGE!"
+              : "WAIT FOR ARM";
         ctx.fillText(label, x, y - 36);
       }
       ctx.restore();
@@ -951,6 +968,22 @@
       ctx.fillRect(bx, by, Math.max(2, m.temp * bw), 5);
     });
     ctx.textAlign = "left";
+
+    if (state.puzzleSolved) {
+      ctx.save();
+      ctx.fillStyle = "rgba(18, 13, 8, 0.85)";
+      ctx.strokeStyle = "#fde047";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(CX - 170, 18, 340, 34, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#fde047";
+      ctx.font = "700 14px Georgia, serif";
+      ctx.textAlign = "center";
+      ctx.fillText("CELESTIAL ALIGNMENT COMPLETE!", CX, 40);
+      ctx.restore();
+    }
   }
 
   function updatePlayer(dt) {
@@ -1134,6 +1167,15 @@
     }
 
     drawDecorativeMachinery();
+    // Subtle lower alignment zone arc for the timing puzzle
+    ctx.save();
+    ctx.strokeStyle = "rgba(74, 222, 128, 0.22)";
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.arc(CX, CY, 252, 0.35, Math.PI - 0.35);
+    ctx.stroke();
+    ctx.restore();
+
     drawBimetallicSystem();
     drawMechanicalNetwork();
 
