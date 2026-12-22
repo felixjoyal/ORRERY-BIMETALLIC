@@ -26,9 +26,9 @@
     paused: false,
     temperature: 0.5, // 0.0 (cool) to 1.0 (hot)
     mechanisms: [
-      { name: "Epicycle Drive", temp: 0.42, targetMin: 0.35, targetMax: 0.65, phase: 0.0, rate: 0.38 },
-      { name: "Bimetallic Coil", temp: 0.55, targetMin: 0.40, targetMax: 0.72, phase: 1.4, rate: 0.45 },
-      { name: "Astrolabe Core", temp: 0.30, targetMin: 0.45, targetMax: 0.78, phase: 2.7, rate: 0.31 },
+      { name: "Epicycle Drive", temp: 0.42, targetMin: 0.35, targetMax: 0.65, phase: 0.0, rate: 0.38, latchX: 320, unlocked: false, engaged: false },
+      { name: "Bimetallic Coil", temp: 0.55, targetMin: 0.40, targetMax: 0.72, phase: 1.4, rate: 0.45, latchX: 480, unlocked: false, engaged: false },
+      { name: "Astrolabe Core", temp: 0.30, targetMin: 0.45, targetMax: 0.78, phase: 2.7, rate: 0.31, latchX: 640, unlocked: false, engaged: false },
     ],
     stars: [],
     gears: [],
@@ -126,8 +126,16 @@
       if (player.onGround && player.interactTimer <= 0) {
         player.interactTimer = 0.48;
         player.animTime = 0;
-        // Toggle observatory speed boost when interacting
-        state.speed = state.speed === 1 ? 2.25 : 1;
+
+        // Interact with nearby unlocked circuit latch, or toggle speed boost
+        const nearbyLatch = state.mechanisms.find(
+          (m) => Math.abs(player.x - m.latchX) < 38 && m.unlocked
+        );
+        if (nearbyLatch) {
+          nearbyLatch.engaged = !nearbyLatch.engaged;
+        } else {
+          state.speed = state.speed === 1 ? 2.25 : 1;
+        }
       }
     }
     if (e.code === "KeyP") {
@@ -433,6 +441,53 @@
     ctx.arc(0, 0, 6, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
+  }
+
+  function drawCircuitLatches() {
+    for (const m of state.mechanisms) {
+      const x = m.latchX;
+      const y = FLOOR_Y;
+      const near = Math.abs(player.x - x) < 38;
+
+      ctx.save();
+      // Pedestal housing
+      ctx.fillStyle = "#24180d";
+      ctx.strokeStyle = m.unlocked ? "#4ade80" : "#8c6530";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(x - 14, y - 28, 28, 28, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Latch lever (tilts up when unlocked/engaged)
+      ctx.save();
+      ctx.translate(x, y - 14);
+      ctx.rotate(m.engaged ? 0.55 : m.unlocked ? -0.35 : -0.85);
+      ctx.strokeStyle = m.engaged ? "#fde047" : m.unlocked ? "#4ade80" : "#f87171";
+      ctx.lineWidth = 3.5;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, -14);
+      ctx.stroke();
+      ctx.restore();
+
+      // Status LED
+      ctx.fillStyle = m.engaged ? "#fde047" : m.unlocked ? "#4ade80" : "#f87171";
+      ctx.beginPath();
+      ctx.arc(x, y - 6, 3, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Prompt when player is near
+      if (near) {
+        ctx.font = "600 10px Georgia, serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = m.unlocked ? "#4ade80" : "#f87171";
+        const label = m.unlocked ? (m.engaged ? "[E] DISENGAGE" : "[E] ENGAGE") : "LOCKED";
+        ctx.fillText(label, x, y - 36);
+      }
+      ctx.restore();
+    }
   }
 
   function drawPlayer() {
@@ -806,6 +861,7 @@
     state.time += scaledDt;
     for (const m of state.mechanisms) {
       m.temp = 0.5 + 0.42 * Math.sin(state.time * m.rate + m.phase);
+      m.unlocked = m.temp >= m.targetMin && m.temp <= m.targetMax;
     }
     state.temperature = state.mechanisms[1].temp;
 
@@ -850,6 +906,7 @@
     ctx.lineTo(CANVAS_WIDTH, FLOOR_Y);
     ctx.stroke();
 
+    drawCircuitLatches();
     drawPlayer();
     drawHUD();
   }
