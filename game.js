@@ -96,13 +96,13 @@
       { r: 74, width: 5, speed: 0.33, ticks: 16, dashed: false, alpha: 0.78 },
     ];
 
-    // Mechanical brass planets
+    // Mechanical brass planets with independent epicycle arms
     state.planets = [
-      { name: "Mercury", orbit: 74, size: 7, speed: 1.45, angle: 0.4, body: "#c99a5b", band: "#f1d39b", hasRing: false },
-      { name: "Venus", orbit: 116, size: 11, speed: 0.92, angle: 2.1, body: "#d49b4b", band: "#ffe0a3", hasRing: false },
-      { name: "Terra", orbit: 158, size: 13, speed: 0.62, angle: 4.0, body: "#4f7c82", band: "#8ec5c9", hasRing: false, moon: true },
-      { name: "Mars", orbit: 198, size: 10, speed: 0.44, angle: 1.1, body: "#b55d3d", band: "#e58c68", hasRing: false },
-      { name: "Saturnus", orbit: 235, size: 16, speed: 0.27, angle: 5.1, body: "#c79a4c", band: "#f4d58d", hasRing: true },
+      { name: "Mercury", orbit: 74, size: 7, speed: 1.45, angle: 0.4, epicycleRadius: 16, epicycleSpeed: -3.2, epicycleAngle: 0.2, body: "#c99a5b", band: "#f1d39b", hasRing: false },
+      { name: "Venus", orbit: 116, size: 11, speed: 0.92, angle: 2.1, epicycleRadius: 20, epicycleSpeed: 2.1, epicycleAngle: 1.4, body: "#d49b4b", band: "#ffe0a3", hasRing: false },
+      { name: "Terra", orbit: 158, size: 13, speed: 0.62, angle: 4.0, epicycleRadius: 22, epicycleSpeed: -1.75, epicycleAngle: 2.8, body: "#4f7c82", band: "#8ec5c9", hasRing: false, moon: true },
+      { name: "Mars", orbit: 198, size: 10, speed: 0.44, angle: 1.1, epicycleRadius: 26, epicycleSpeed: 1.55, epicycleAngle: 0.9, body: "#b55d3d", band: "#e58c68", hasRing: false },
+      { name: "Saturnus", orbit: 235, size: 16, speed: 0.27, angle: 5.1, epicycleRadius: 28, epicycleSpeed: -1.15, epicycleAngle: 4.2, body: "#c79a4c", band: "#f4d58d", hasRing: true },
     ];
   }
 
@@ -287,16 +287,46 @@
   }
 
   function drawPlanet(p) {
-    const px = CX + Math.cos(p.angle) * p.orbit;
-    const py = CY + Math.sin(p.angle) * p.orbit;
+    // Epicycle pivot on the main deferent ring
+    const ex = CX + Math.cos(p.angle) * p.orbit;
+    const ey = CY + Math.sin(p.angle) * p.orbit;
+    // Planet position at the tip of the rotating epicycle arm
+    const px = ex + Math.cos(p.epicycleAngle) * p.epicycleRadius;
+    const py = ey + Math.sin(p.epicycleAngle) * p.epicycleRadius;
 
-    // Brass mechanical arm from center to planet
     ctx.save();
+    // Main brass deferent arm from center to epicycle pivot
     ctx.strokeStyle = "rgba(212, 166, 86, 0.35)";
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(CX, CY);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+
+    // Subtle epicycle guide ring
+    ctx.strokeStyle = "rgba(212, 166, 86, 0.22)";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.arc(ex, ey, p.epicycleRadius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Rotating epicycle arm from pivot to planet
+    ctx.strokeStyle = "#d4a656";
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(ex, ey);
     ctx.lineTo(px, py);
+    ctx.stroke();
+
+    // Brass epicycle pivot hub
+    ctx.fillStyle = "#b8893e";
+    ctx.beginPath();
+    ctx.arc(ex, ey, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#f0cb82";
+    ctx.lineWidth = 1;
     ctx.stroke();
 
     // Planet body
@@ -594,6 +624,7 @@
 
     for (const p of state.planets) {
       p.angle += p.speed * scaledDt;
+      p.epicycleAngle += p.epicycleSpeed * scaledDt;
     }
   }
 
