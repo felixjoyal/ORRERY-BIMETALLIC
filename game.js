@@ -17,6 +17,47 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
+  // Explicit telemetry / state variables
+  const telemetry = {
+    playerPosition: { x: 210, y: 486 },
+    playerVelocity: { vx: 0, vy: 0 },
+    currentTemperature: 0.5,
+    heatThreshold: { min: 0.4, max: 0.72 },
+    epicycleAngle: [],
+    rotationDirection: [],
+    latchState: [],
+    tileCountdown: [],
+    collisionState: { onGround: true, overRemovedTile: false, onPlatform: false, obstacleHit: false },
+    puzzleProgress: 0,
+    gameStatus: "playing",
+  };
+
+  function syncTelemetry(collisionInfo) {
+    telemetry.playerPosition = { x: player.x, y: player.y };
+    telemetry.playerVelocity = { vx: player.vx, vy: player.vy };
+    telemetry.currentTemperature = state.temperature;
+    telemetry.heatThreshold = {
+      min: state.mechanisms[1].targetMin,
+      max: state.mechanisms[1].targetMax,
+    };
+    telemetry.epicycleAngle = state.planets.map((p) => p.epicycleAngle);
+    telemetry.rotationDirection = state.planets.map((p) =>
+      p.epicycleSpeed * state.speed >= 0 ? "CW" : "CCW"
+    );
+    telemetry.latchState = state.mechanisms.map((m) =>
+      m.engaged ? "engaged" : m.unlocked ? "unlocked" : "locked"
+    );
+    telemetry.tileCountdown = state.unstableTiles.map((t) => +t.countdown.toFixed(2));
+    if (collisionInfo) telemetry.collisionState = collisionInfo;
+    telemetry.puzzleProgress =
+      state.mechanisms.filter((m) => m.engaged).length / state.mechanisms.length;
+    telemetry.gameStatus = state.puzzleSolved
+      ? "solved"
+      : state.paused
+        ? "paused"
+        : "playing";
+  }
+
   // Observatory state
   const FLOOR_Y = 486;
 
@@ -1097,16 +1138,25 @@
     }
 
     // Mechanical obstacle AABB collision (knockback)
+    let obstacleHit = false;
     for (const obs of state.obstacles) {
       const hitX = Math.abs(player.x - obs.x) < obs.w / 2 + 10;
       const hitY = player.y > obs.y - obs.h / 2 && player.y - 44 < obs.y + obs.h / 2;
       if (hitX && hitY) {
+        obstacleHit = true;
         const pushDir = player.x < obs.x ? -1 : 1;
         player.vx = pushDir * 240;
         player.vy = -210;
         player.onGround = false;
       }
     }
+
+    syncTelemetry({
+      onGround: player.onGround,
+      overRemovedTile,
+      onPlatform: Boolean(standingPlatform) || (player.onGround && player.y < FLOOR_Y),
+      obstacleHit,
+    });
 
     // Select animation state
     let nextAnim = "idle";
