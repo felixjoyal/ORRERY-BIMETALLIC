@@ -24,6 +24,7 @@
     time: 0,
     speed: 1,
     paused: false,
+    temperature: 0.5, // 0.0 (cool) to 1.0 (hot)
     stars: [],
     gears: [],
     rings: [],
@@ -544,6 +545,107 @@
     ctx.restore();
   }
 
+  function drawBimetallicSystem() {
+    const temp = state.temperature;
+    const baseX = 785;
+    const baseY = 285;
+    const bend = (temp - 0.5) * 34; // Flexes left when cool, right when hot
+
+    // Thermal color interpolation (cool blue-steel -> warm amber -> hot crimson)
+    const thermalColor =
+      temp < 0.5
+        ? `rgb(${Math.round(96 + temp * 2 * 149)}, ${Math.round(165 - temp * 2 * 7)}, ${Math.round(250 - temp * 2 * 190)})`
+        : `rgb(${Math.round(245 - (temp - 0.5) * 2 * 6)}, ${Math.round(158 - (temp - 0.5) * 2 * 90)}, ${Math.round(60 - (temp - 0.5) * 2 * 10)})`;
+
+    ctx.save();
+
+    // Animated thermal conduit connecting central gear to bimetallic anchor
+    ctx.strokeStyle = thermalColor;
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([6, 6]);
+    ctx.lineDashOffset = -state.time * 28;
+    ctx.beginPath();
+    ctx.moveTo(CX + 44, CY);
+    ctx.quadraticCurveTo(650, CY + 25, baseX, baseY + 48);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Anchor housing
+    ctx.fillStyle = "#2b1d0e";
+    ctx.strokeStyle = "#b8893e";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(baseX - 18, baseY + 40, 36, 18, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    // Bimetallic strip: Brass layer (left) + Steel/Copper layer (right)
+    const tipX = baseX + bend;
+    const tipY = baseY - 46;
+
+    // Brass layer
+    ctx.strokeStyle = "#d4a656";
+    ctx.lineWidth = 5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(baseX - 2, baseY + 40);
+    ctx.quadraticCurveTo(baseX - 2 + bend * 0.35, baseY, tipX - 2, tipY);
+    ctx.stroke();
+
+    // Contrasting metal layer (shifts with thermal state)
+    ctx.strokeStyle = thermalColor;
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(baseX + 3, baseY + 40);
+    ctx.quadraticCurveTo(baseX + 3 + bend * 0.35, baseY, tipX + 3, tipY);
+    ctx.stroke();
+
+    // Animated linkage rod from bimetallic tip to upper-right gear
+    const gearX = 805;
+    const gearY = 125;
+    ctx.strokeStyle = "#e5ba68";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(tipX, tipY);
+    ctx.lineTo(gearX, gearY + 34);
+    ctx.stroke();
+
+    // Glowing pivot joint at bimetallic tip
+    ctx.fillStyle = thermalColor;
+    ctx.shadowColor = thermalColor;
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.arc(tipX, tipY, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Thermal gauge indicator bar
+    const gx = 852;
+    const gy = 235;
+    const gh = 100;
+    ctx.fillStyle = "rgba(18, 13, 8, 0.8)";
+    ctx.strokeStyle = "#b8893e";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(gx, gy, 14, gh, 7);
+    ctx.fill();
+    ctx.stroke();
+
+    const fillH = Math.max(8, temp * (gh - 6));
+    ctx.fillStyle = thermalColor;
+    ctx.beginPath();
+    ctx.roundRect(gx + 3, gy + gh - 3 - fillH, 8, fillH, 4);
+    ctx.fill();
+
+    ctx.fillStyle = "#e5ba68";
+    ctx.font = "10px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`${Math.round(180 + temp * 320)}K`, gx + 7, gy - 8);
+    ctx.textAlign = "left";
+
+    ctx.restore();
+  }
+
   function drawHUD() {
     ctx.fillStyle = "#f3dfb6";
     ctx.font = "600 16px Georgia, serif";
@@ -650,6 +752,7 @@
 
     const scaledDt = dt * state.speed;
     state.time += scaledDt;
+    state.temperature = 0.5 + 0.45 * Math.sin(state.time * 0.45);
 
     for (const p of state.planets) {
       p.angle += p.speed * scaledDt;
@@ -680,6 +783,7 @@
     }
 
     drawDecorativeMachinery();
+    drawBimetallicSystem();
 
     // Brass observatory catwalk floor
     ctx.fillStyle = "#1a120a";
