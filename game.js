@@ -128,6 +128,8 @@
     speed: 1,
     paused: false,
     puzzleSolved: false,
+    passageEntered: false,
+    currentObjective: 0,
     temperature: 0.5, // 0.0 (cool) to 1.0 (hot)
     mechanisms: [
       { name: "Epicycle Drive", temp: 0.42, targetMin: 0.35, targetMax: 0.65, phase: 0.0, rate: 0.38, latchX: 320, unlocked: false, engaged: false },
@@ -255,9 +257,12 @@
           const m = state.mechanisms[latchIdx];
           const p = planetTargets[latchIdx];
           const aligned = Math.sin(p.angle) > 0.35;
-          if (aligned || m.engaged) {
-            m.engaged = !m.engaged;
-            state.puzzleSolved = state.mechanisms.every((mech) => mech.engaged);
+          // Enforce sequential activation: latchIdx must match currentObjective (or toggle off engaged)
+          if (latchIdx === state.currentObjective && aligned && !m.engaged) {
+            m.engaged = true;
+            state.currentObjective += 1;
+            state.puzzleSolved = state.currentObjective >= state.mechanisms.length;
+            playSound(state.puzzleSolved ? "solved" : "latch");
           }
         } else {
           state.speed = state.speed === 1 ? 2.25 : 1;
@@ -1356,6 +1361,37 @@
     drawPlatforms();
     drawUnstableTiles();
     drawObstacles();
+    // Final Brass Passage doorway (right side of catwalk)
+    const gateX = 885;
+    ctx.save();
+    ctx.fillStyle = state.puzzleSolved ? "rgba(253, 224, 71, 0.25)" : "#1a120a";
+    ctx.strokeStyle = state.puzzleSolved ? "#fde047" : "#8c6530";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(gateX - 22, FLOOR_Y - 78, 44, 78, [22, 22, 0, 0]);
+    ctx.fill();
+    ctx.stroke();
+
+    if (!state.puzzleSolved) {
+      // Sealed brass bars
+      ctx.strokeStyle = "#b8893e";
+      ctx.lineWidth = 2;
+      for (let bx = -10; bx <= 10; bx += 10) {
+        ctx.beginPath();
+        ctx.moveTo(gateX + bx, FLOOR_Y - 68);
+        ctx.lineTo(gateX + bx, FLOOR_Y);
+        ctx.stroke();
+      }
+    } else if (Math.abs(player.x - gateX) < 30 && !state.passageEntered) {
+      state.passageEntered = true;
+      playSound("solved");
+    }
+    ctx.font = "600 9px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = state.puzzleSolved ? "#fde047" : "#c49d5a";
+    ctx.fillText(state.puzzleSolved ? "PASSAGE OPEN" : "SEALED", gateX, FLOOR_Y - 86);
+    ctx.restore();
+
     drawCircuitLatches();
     drawPlayer();
     drawHUD();
