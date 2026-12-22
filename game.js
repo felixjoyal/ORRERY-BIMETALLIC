@@ -25,6 +25,11 @@
     speed: 1,
     paused: false,
     temperature: 0.5, // 0.0 (cool) to 1.0 (hot)
+    mechanisms: [
+      { name: "Epicycle Drive", temp: 0.42, targetMin: 0.35, targetMax: 0.65, phase: 0.0, rate: 0.38 },
+      { name: "Bimetallic Coil", temp: 0.55, targetMin: 0.40, targetMax: 0.72, phase: 1.4, rate: 0.45 },
+      { name: "Astrolabe Core", temp: 0.30, targetMin: 0.45, targetMax: 0.78, phase: 2.7, rate: 0.31 },
+    ],
     stars: [],
     gears: [],
     rings: [],
@@ -689,6 +694,53 @@
       ctx.fillText(dirLabel, panelX + 166, y);
     });
     ctx.textAlign = "left";
+
+    // Thermal Monitor panel (top-right)
+    const tPanelX = CANVAS_WIDTH - 224;
+    const tPanelY = 24;
+    ctx.fillStyle = "rgba(18, 13, 8, 0.76)";
+    ctx.strokeStyle = "rgba(212, 166, 86, 0.35)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(tPanelX, tPanelY, 200, 114, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = "600 11px Georgia, serif";
+    ctx.fillStyle = "#e5ba68";
+    ctx.fillText("THERMAL MONITOR", tPanelX + 10, tPanelY + 18);
+
+    state.mechanisms.forEach((m, idx) => {
+      const y = tPanelY + 36 + idx * 26;
+      const inTarget = m.temp >= m.targetMin && m.temp <= m.targetMax;
+      const statusText = inTarget ? "OPTIMAL" : m.temp < m.targetMin ? "LOW" : "OVERHEAT";
+      const barColor = inTarget ? "#4ade80" : m.temp < m.targetMin ? "#60a5fa" : "#f87171";
+
+      ctx.font = "11px Georgia, serif";
+      ctx.fillStyle = "#d9cdb8";
+      ctx.textAlign = "left";
+      ctx.fillText(m.name, tPanelX + 10, y);
+
+      ctx.fillStyle = barColor;
+      ctx.textAlign = "right";
+      ctx.fillText(statusText, tPanelX + 190, y);
+
+      // Progress bar with target threshold bracket
+      const bx = tPanelX + 10;
+      const by = y + 5;
+      const bw = 180;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
+      ctx.fillRect(bx, by, bw, 5);
+
+      // Target threshold zone
+      ctx.fillStyle = "rgba(74, 222, 128, 0.25)";
+      ctx.fillRect(bx + m.targetMin * bw, by - 1, (m.targetMax - m.targetMin) * bw, 7);
+
+      // Current heat level
+      ctx.fillStyle = barColor;
+      ctx.fillRect(bx, by, Math.max(2, m.temp * bw), 5);
+    });
+    ctx.textAlign = "left";
   }
 
   function updatePlayer(dt) {
@@ -752,7 +804,10 @@
 
     const scaledDt = dt * state.speed;
     state.time += scaledDt;
-    state.temperature = 0.5 + 0.45 * Math.sin(state.time * 0.45);
+    for (const m of state.mechanisms) {
+      m.temp = 0.5 + 0.42 * Math.sin(state.time * m.rate + m.phase);
+    }
+    state.temperature = state.mechanisms[1].temp;
 
     for (const p of state.planets) {
       p.angle += p.speed * scaledDt;
