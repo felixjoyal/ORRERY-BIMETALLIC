@@ -96,13 +96,13 @@
       { r: 74, width: 5, speed: 0.33, ticks: 16, dashed: false, alpha: 0.78 },
     ];
 
-    // Mechanical brass planets with independent epicycle arms
+    // Mechanical brass planets with independent, periodically reversing epicycle arms
     state.planets = [
-      { name: "Mercury", orbit: 74, size: 7, speed: 1.45, angle: 0.4, epicycleRadius: 16, epicycleSpeed: -3.2, epicycleAngle: 0.2, body: "#c99a5b", band: "#f1d39b", hasRing: false },
-      { name: "Venus", orbit: 116, size: 11, speed: 0.92, angle: 2.1, epicycleRadius: 20, epicycleSpeed: 2.1, epicycleAngle: 1.4, body: "#d49b4b", band: "#ffe0a3", hasRing: false },
-      { name: "Terra", orbit: 158, size: 13, speed: 0.62, angle: 4.0, epicycleRadius: 22, epicycleSpeed: -1.75, epicycleAngle: 2.8, body: "#4f7c82", band: "#8ec5c9", hasRing: false, moon: true },
-      { name: "Mars", orbit: 198, size: 10, speed: 0.44, angle: 1.1, epicycleRadius: 26, epicycleSpeed: 1.55, epicycleAngle: 0.9, body: "#b55d3d", band: "#e58c68", hasRing: false },
-      { name: "Saturnus", orbit: 235, size: 16, speed: 0.27, angle: 5.1, epicycleRadius: 28, epicycleSpeed: -1.15, epicycleAngle: 4.2, body: "#c79a4c", band: "#f4d58d", hasRing: true },
+      { name: "Mercury", orbit: 74, size: 7, speed: 1.45, angle: 0.4, epicycleRadius: 16, epicycleSpeed: -3.2, epicycleAngle: 0.2, reverseInterval: 4.0, reverseTimer: 0, body: "#c99a5b", band: "#f1d39b", hasRing: false },
+      { name: "Venus", orbit: 116, size: 11, speed: 0.92, angle: 2.1, epicycleRadius: 20, epicycleSpeed: 2.1, epicycleAngle: 1.4, reverseInterval: 5.5, reverseTimer: 0, body: "#d49b4b", band: "#ffe0a3", hasRing: false },
+      { name: "Terra", orbit: 158, size: 13, speed: 0.62, angle: 4.0, epicycleRadius: 22, epicycleSpeed: -1.75, epicycleAngle: 2.8, reverseInterval: 6.5, reverseTimer: 0, body: "#4f7c82", band: "#8ec5c9", hasRing: false, moon: true },
+      { name: "Mars", orbit: 198, size: 10, speed: 0.44, angle: 1.1, epicycleRadius: 26, epicycleSpeed: 1.55, epicycleAngle: 0.9, reverseInterval: 7.5, reverseTimer: 0, body: "#b55d3d", band: "#e58c68", hasRing: false },
+      { name: "Saturnus", orbit: 235, size: 16, speed: 0.27, angle: 5.1, epicycleRadius: 28, epicycleSpeed: -1.15, epicycleAngle: 4.2, reverseInterval: 9.0, reverseTimer: 0, body: "#c79a4c", band: "#f4d58d", hasRing: true },
     ];
   }
 
@@ -558,6 +558,35 @@
       34,
       CANVAS_HEIGHT - 20
     );
+
+    // Planetary arm motion state panel (top-left)
+    const panelX = 24;
+    const panelY = 54;
+    ctx.fillStyle = "rgba(18, 13, 8, 0.72)";
+    ctx.strokeStyle = "rgba(212, 166, 86, 0.35)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(panelX, panelY, 176, 118, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = "600 11px Georgia, serif";
+    ctx.fillStyle = "#e5ba68";
+    ctx.fillText("EPICYCLE MOTION", panelX + 10, panelY + 18);
+
+    ctx.font = "11px Georgia, serif";
+    state.planets.forEach((p, idx) => {
+      const y = panelY + 36 + idx * 17;
+      const effectiveSpeed = p.epicycleSpeed * state.speed;
+      const dirLabel = state.paused ? "PAUSED" : effectiveSpeed >= 0 ? "CW  ↻" : "CCW ↺";
+      ctx.fillStyle = "#d9cdb8";
+      ctx.textAlign = "left";
+      ctx.fillText(p.name, panelX + 10, y);
+      ctx.fillStyle = state.paused ? "#94a3b8" : effectiveSpeed >= 0 ? "#fde047" : "#7dd3fc";
+      ctx.textAlign = "right";
+      ctx.fillText(dirLabel, panelX + 166, y);
+    });
+    ctx.textAlign = "left";
   }
 
   function updatePlayer(dt) {
@@ -625,6 +654,11 @@
     for (const p of state.planets) {
       p.angle += p.speed * scaledDt;
       p.epicycleAngle += p.epicycleSpeed * scaledDt;
+      p.reverseTimer += Math.abs(scaledDt);
+      if (p.reverseTimer >= p.reverseInterval) {
+        p.reverseTimer = 0;
+        p.epicycleSpeed = -p.epicycleSpeed;
+      }
     }
   }
 
