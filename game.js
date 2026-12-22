@@ -963,52 +963,78 @@
     });
     ctx.textAlign = "left";
 
-    // Thermal Monitor panel (top-right)
-    const tPanelX = CANVAS_WIDTH - 224;
+    // Thermal Monitor & Circuit Latch panel (top-right)
+    const tPanelX = CANVAS_WIDTH - 234;
     const tPanelY = 24;
-    ctx.fillStyle = "rgba(18, 13, 8, 0.76)";
+    ctx.fillStyle = "rgba(18, 13, 8, 0.78)";
     ctx.strokeStyle = "rgba(212, 166, 86, 0.35)";
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.roundRect(tPanelX, tPanelY, 200, 114, 6);
+    ctx.roundRect(tPanelX, tPanelY, 210, 146, 6);
     ctx.fill();
     ctx.stroke();
 
     ctx.font = "600 11px Georgia, serif";
     ctx.fillStyle = "#e5ba68";
-    ctx.fillText("THERMAL MONITOR", tPanelX + 10, tPanelY + 18);
+    ctx.fillText("THERMAL & LATCH MONITOR", tPanelX + 10, tPanelY + 18);
 
     state.mechanisms.forEach((m, idx) => {
-      const y = tPanelY + 36 + idx * 26;
+      const y = tPanelY + 36 + idx * 36;
       const inTarget = m.temp >= m.targetMin && m.temp <= m.targetMax;
-      const statusText = inTarget ? "OPTIMAL" : m.temp < m.targetMin ? "LOW" : "OVERHEAT";
+      const kelvin = Math.round(180 + m.temp * 320);
       const barColor = inTarget ? "#4ade80" : m.temp < m.targetMin ? "#60a5fa" : "#f87171";
+      const latchText = m.engaged ? "ENGAGED" : m.unlocked ? "UNLOCKED" : "LOCKED";
+      const latchColor = m.engaged ? "#fde047" : m.unlocked ? "#4ade80" : "#f87171";
 
       ctx.font = "11px Georgia, serif";
       ctx.fillStyle = "#d9cdb8";
       ctx.textAlign = "left";
-      ctx.fillText(m.name, tPanelX + 10, y);
+      ctx.fillText(`${m.name} (${kelvin}K)`, tPanelX + 10, y);
 
-      ctx.fillStyle = barColor;
+      ctx.fillStyle = latchColor;
       ctx.textAlign = "right";
-      ctx.fillText(statusText, tPanelX + 190, y);
+      ctx.fillText(latchText, tPanelX + 200, y);
 
       // Progress bar with target threshold bracket
       const bx = tPanelX + 10;
-      const by = y + 5;
-      const bw = 180;
+      const by = y + 6;
+      const bw = 190;
       ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
-      ctx.fillRect(bx, by, bw, 5);
+      ctx.fillRect(bx, by, bw, 6);
 
       // Target threshold zone
-      ctx.fillStyle = "rgba(74, 222, 128, 0.25)";
-      ctx.fillRect(bx + m.targetMin * bw, by - 1, (m.targetMax - m.targetMin) * bw, 7);
+      ctx.fillStyle = "rgba(74, 222, 128, 0.28)";
+      ctx.fillRect(bx + m.targetMin * bw, by - 1, (m.targetMax - m.targetMin) * bw, 8);
 
       // Current heat level
       ctx.fillStyle = barColor;
-      ctx.fillRect(bx, by, Math.max(2, m.temp * bw), 5);
+      ctx.fillRect(bx, by, Math.max(2, m.temp * bw), 6);
     });
     ctx.textAlign = "left";
+
+    // Unstable tile countdown readout (bottom-right)
+    const activeTile = state.unstableTiles.find((t) => t.triggered && !t.removed);
+    const removedCount = state.unstableTiles.filter((t) => t.removed).length;
+    ctx.font = "600 12px Georgia, serif";
+    ctx.textAlign = "right";
+    if (activeTile) {
+      ctx.fillStyle = "#fde047";
+      ctx.fillText(`UNSTABLE TILE: ${Math.max(0, activeTile.countdown).toFixed(1)}s`, CANVAS_WIDTH - 24, CANVAS_HEIGHT - 20);
+    } else if (removedCount > 0) {
+      ctx.fillStyle = "#f87171";
+      ctx.fillText(`GAP OPEN (${removedCount})`, CANVAS_WIDTH - 24, CANVAS_HEIGHT - 20);
+    } else {
+      ctx.fillStyle = "#4ade80";
+      ctx.fillText("TILES: STABLE", CANVAS_WIDTH - 24, CANVAS_HEIGHT - 20);
+    }
+    ctx.textAlign = "left";
+
+    // Puzzle completion progress bar (top-center)
+    const engagedCount = state.mechanisms.filter((m) => m.engaged).length;
+    const totalCount = state.mechanisms.length;
+    const progW = 200;
+    const progX = CX - progW / 2;
+    const progY = 20;
 
     if (state.puzzleSolved) {
       ctx.save();
@@ -1023,6 +1049,26 @@
       ctx.font = "700 14px Georgia, serif";
       ctx.textAlign = "center";
       ctx.fillText("CELESTIAL ALIGNMENT COMPLETE!", CX, 40);
+      ctx.restore();
+    } else {
+      ctx.save();
+      ctx.fillStyle = "rgba(18, 13, 8, 0.78)";
+      ctx.strokeStyle = "rgba(212, 166, 86, 0.35)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(progX - 10, progY - 2, progW + 20, 32, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = "600 10px Georgia, serif";
+      ctx.fillStyle = "#e5ba68";
+      ctx.textAlign = "center";
+      ctx.fillText(`PUZZLE PROGRESS: ${engagedCount}/${totalCount}`, CX, progY + 11);
+
+      ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
+      ctx.fillRect(progX, progY + 17, progW, 6);
+      ctx.fillStyle = "#fde047";
+      ctx.fillRect(progX, progY + 17, (engagedCount / totalCount) * progW, 6);
       ctx.restore();
     }
   }
