@@ -18,6 +18,8 @@
   }
 
   // Observatory state
+  const FLOOR_Y = 486;
+
   const state = {
     time: 0,
     speed: 1,
@@ -26,6 +28,28 @@
     gears: [],
     rings: [],
     planets: [],
+  };
+
+  // Controllable player sprite
+  const input = {
+    left: false,
+    right: false,
+    jump: false,
+  };
+
+  const player = {
+    x: 210,
+    y: FLOOR_Y,
+    vx: 0,
+    vy: 0,
+    facing: 1, // 1 = right, -1 = left
+    onGround: true,
+    anim: "idle", // "idle" | "walk" | "jump" | "interact"
+    animTime: 0,
+    interactTimer: 0,
+    speed: 230,
+    jumpForce: -430,
+    gravity: 1150,
   };
 
   function createStars(count = 95) {
@@ -78,21 +102,34 @@
     ];
   }
 
-  // Controls: Space/Click pauses, ArrowUp/Down adjusts speed, R reverses
+  // Controls: A/D or Left/Right to walk, W/Up/Space to jump, E/F to interact, P to pause, R to reverse
   window.addEventListener("keydown", (e) => {
-    if (e.code === "Space") {
+    if (e.code === "ArrowLeft" || e.code === "KeyA") input.left = true;
+    if (e.code === "ArrowRight" || e.code === "KeyD") input.right = true;
+    if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "Space") {
+      if (player.onGround && player.interactTimer <= 0) {
+        player.vy = player.jumpForce;
+        player.onGround = false;
+      }
+    }
+    if (e.code === "KeyE" || e.code === "KeyF") {
+      if (player.onGround && player.interactTimer <= 0) {
+        player.interactTimer = 0.48;
+        player.animTime = 0;
+        // Toggle observatory speed boost when interacting
+        state.speed = state.speed === 1 ? 2.25 : 1;
+      }
+    }
+    if (e.code === "KeyP") {
       state.paused = !state.paused;
-    } else if (e.code === "ArrowUp") {
-      state.speed = Math.min(4, +(state.speed + 0.25).toFixed(2));
-    } else if (e.code === "ArrowDown") {
-      state.speed = Math.max(0.25, +(state.speed - 0.25).toFixed(2));
     } else if (e.code === "KeyR") {
       state.speed = -state.speed;
     }
   });
 
-  canvas.addEventListener("pointerdown", () => {
-    state.paused = !state.paused;
+  window.addEventListener("keyup", (e) => {
+    if (e.code === "ArrowLeft" || e.code === "KeyA") input.left = false;
+    if (e.code === "ArrowRight" || e.code === "KeyD") input.right = false;
   });
 
   window.addEventListener("resize", configureCanvas);
@@ -358,6 +395,121 @@
     ctx.restore();
   }
 
+  function drawPlayer() {
+    ctx.save();
+    ctx.translate(player.x, player.y);
+    ctx.scale(player.facing, 1);
+
+    const t = player.animTime;
+    let bob = 0;
+    let legSwing = 0;
+    let armSwing = 0;
+    let bodyTilt = 0;
+
+    if (player.anim === "idle") {
+      bob = Math.sin(t * 2.6) * 1.6;
+    } else if (player.anim === "walk") {
+      bob = Math.abs(Math.sin(t * 10)) * -3.2;
+      legSwing = Math.sin(t * 10) * 0.65;
+      armSwing = -Math.sin(t * 10) * 0.55;
+      bodyTilt = 0.06;
+    } else if (player.anim === "jump") {
+      bob = -2;
+      legSwing = player.vy < 0 ? 0.35 : -0.25;
+      armSwing = -0.85;
+      bodyTilt = player.vy < 0 ? -0.06 : 0.08;
+    } else if (player.anim === "interact") {
+      const p = Math.sin((t / 0.48) * Math.PI);
+      bob = -p * 2;
+      armSwing = -1.25 * p;
+      bodyTilt = 0.1 * p;
+    }
+
+    // Shadow on brass catwalk
+    ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
+    const shadowScale = player.onGround ? 1 : Math.max(0.45, 1 - (FLOOR_Y - player.y) / 140);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 14 * shadowScale, 4 * shadowScale, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.translate(0, bob);
+    ctx.rotate(bodyTilt);
+
+    // Back leg
+    ctx.save();
+    ctx.translate(-3, -16);
+    ctx.rotate(-legSwing);
+    ctx.strokeStyle = "#8a622c";
+    ctx.lineWidth = 5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, 14);
+    ctx.stroke();
+    ctx.restore();
+
+    // Front leg
+    ctx.save();
+    ctx.translate(3, -16);
+    ctx.rotate(legSwing);
+    ctx.strokeStyle = "#c99a4b";
+    ctx.lineWidth = 5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, 14);
+    ctx.stroke();
+    ctx.restore();
+
+    // Torso (brass-trimmed astronomer coat)
+    ctx.fillStyle = "#3f2c1a";
+    ctx.strokeStyle = "#d4a656";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(-9, -36, 18, 22, 5);
+    ctx.fill();
+    ctx.stroke();
+
+    // Head & brass goggles
+    ctx.fillStyle = "#e6c99a";
+    ctx.beginPath();
+    ctx.arc(0, -45, 8.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#b8893e";
+    ctx.stroke();
+
+    // Glowing goggle lens
+    ctx.fillStyle = "#7dd3fc";
+    ctx.beginPath();
+    ctx.arc(4, -46, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Front arm + brass tool
+    ctx.save();
+    ctx.translate(4, -32);
+    ctx.rotate(armSwing);
+    ctx.strokeStyle = "#d4a656";
+    ctx.lineWidth = 4.2;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, 13);
+    ctx.stroke();
+
+    if (player.anim === "interact") {
+      // Glowing astrolabe spark
+      ctx.fillStyle = "#fde047";
+      ctx.shadowColor = "rgba(253, 224, 71, 0.85)";
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.arc(2, 16, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    ctx.restore();
+  }
+
   function drawHUD() {
     ctx.fillStyle = "#f3dfb6";
     ctx.font = "600 16px Georgia, serif";
@@ -367,13 +519,55 @@
     ctx.fillStyle = "#c49d5a";
     ctx.font = "13px Georgia, serif";
     const status = state.paused ? "PAUSED" : `SPEED ${state.speed.toFixed(2)}x`;
-    ctx.fillText(`${status}  •  Click/Space: Pause  •  Up/Down: Speed  •  R: Reverse`, 34, CANVAS_HEIGHT - 26);
+    ctx.fillText(
+      `${status}  •  A/D or Arrows: Walk  •  Space/W: Jump  •  E: Interact  •  P: Pause`,
+      34,
+      CANVAS_HEIGHT - 20
+    );
+  }
+
+  function updatePlayer(dt) {
+    if (player.interactTimer > 0) {
+      player.interactTimer = Math.max(0, player.interactTimer - dt);
+      player.vx = 0;
+    } else {
+      const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+      player.vx = dir * player.speed;
+      if (dir !== 0) player.facing = dir;
+    }
+
+    player.x = Math.max(48, Math.min(CANVAS_WIDTH - 48, player.x + player.vx * dt));
+
+    if (!player.onGround) {
+      player.vy += player.gravity * dt;
+      player.y += player.vy * dt;
+      if (player.y >= FLOOR_Y) {
+        player.y = FLOOR_Y;
+        player.vy = 0;
+        player.onGround = true;
+      }
+    }
+
+    // Select animation state
+    let nextAnim = "idle";
+    if (player.interactTimer > 0) nextAnim = "interact";
+    else if (!player.onGround) nextAnim = "jump";
+    else if (Math.abs(player.vx) > 1) nextAnim = "walk";
+
+    if (nextAnim !== player.anim) {
+      player.anim = nextAnim;
+      player.animTime = 0;
+    } else {
+      player.animTime += dt;
+    }
   }
 
   function update(dt) {
     for (const s of state.stars) {
       s.phase += s.speed * dt;
     }
+    updatePlayer(dt);
+
     if (state.paused) return;
 
     const scaledDt = dt * state.speed;
@@ -402,6 +596,18 @@
     }
 
     drawDecorativeMachinery();
+
+    // Brass observatory catwalk floor
+    ctx.fillStyle = "#1a120a";
+    ctx.fillRect(0, FLOOR_Y, CANVAS_WIDTH, CANVAS_HEIGHT - FLOOR_Y);
+    ctx.strokeStyle = "#b8893e";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, FLOOR_Y);
+    ctx.lineTo(CANVAS_WIDTH, FLOOR_Y);
+    ctx.stroke();
+
+    drawPlayer();
     drawHUD();
   }
 
