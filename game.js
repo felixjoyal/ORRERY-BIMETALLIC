@@ -30,6 +30,12 @@
       { name: "Bimetallic Coil", temp: 0.55, targetMin: 0.40, targetMax: 0.72, phase: 1.4, rate: 0.45, latchX: 480, unlocked: false, engaged: false },
       { name: "Astrolabe Core", temp: 0.30, targetMin: 0.45, targetMax: 0.78, phase: 2.7, rate: 0.31, latchX: 640, unlocked: false, engaged: false },
     ],
+    unstableTiles: [
+      { x: 245, w: 62, instability: 0, phase: 0 },
+      { x: 400, w: 58, instability: 0, phase: 1.2 },
+      { x: 560, w: 62, instability: 0, phase: 2.4 },
+      { x: 725, w: 64, instability: 0, phase: 0.7 },
+    ],
     stars: [],
     gears: [],
     rings: [],
@@ -486,6 +492,40 @@
     ctx.restore();
   }
 
+  function drawUnstableTiles() {
+    for (const tile of state.unstableTiles) {
+      const active = tile.instability > 0.02;
+      const jitterY = active ? Math.sin(tile.phase) * 2.5 * tile.instability : 0;
+      const x = tile.x - tile.w / 2;
+      const y = FLOOR_Y + jitterY;
+
+      ctx.save();
+      // Recessed brass grate tile
+      ctx.fillStyle = active
+        ? `rgba(${Math.round(80 + tile.instability * 140)}, ${Math.round(32 + tile.instability * 25)}, 18, 0.95)`
+        : "#24180d";
+      ctx.strokeStyle = active ? "#f87171" : "#8c6530";
+      ctx.lineWidth = active ? 2 : 1.5;
+      ctx.beginPath();
+      ctx.roundRect(x, y, tile.w, 12, 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Warning seam & glow when stepped on
+      if (active) {
+        ctx.strokeStyle = `rgba(253, 224, 71, ${(0.4 + 0.6 * tile.instability).toFixed(2)})`;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(x + 8, y + 6);
+        ctx.lineTo(x + tile.w * 0.45, y + 3);
+        ctx.lineTo(x + tile.w * 0.7, y + 9);
+        ctx.lineTo(x + tile.w - 8, y + 5);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
   function drawCircuitLatches() {
     for (const m of state.mechanisms) {
       const x = m.latchX;
@@ -878,6 +918,17 @@
       }
     }
 
+    // Update unstable floor tiles
+    for (const tile of state.unstableTiles) {
+      const steppedOn = player.onGround && Math.abs(player.x - tile.x) <= tile.w / 2;
+      if (steppedOn) {
+        tile.instability = Math.min(1, tile.instability + dt * 3.2);
+        tile.phase += dt * 36;
+      } else {
+        tile.instability = Math.max(0, tile.instability - dt * 2.0);
+      }
+    }
+
     // Select animation state
     let nextAnim = "idle";
     if (player.interactTimer > 0) nextAnim = "interact";
@@ -950,6 +1001,7 @@
     ctx.lineTo(CANVAS_WIDTH, FLOOR_Y);
     ctx.stroke();
 
+    drawUnstableTiles();
     drawCircuitLatches();
     drawPlayer();
     drawHUD();
