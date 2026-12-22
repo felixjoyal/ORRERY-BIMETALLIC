@@ -31,10 +31,10 @@
       { name: "Astrolabe Core", temp: 0.30, targetMin: 0.45, targetMax: 0.78, phase: 2.7, rate: 0.31, latchX: 640, unlocked: false, engaged: false },
     ],
     unstableTiles: [
-      { x: 245, w: 62, instability: 0, phase: 0 },
-      { x: 400, w: 58, instability: 0, phase: 1.2 },
-      { x: 560, w: 62, instability: 0, phase: 2.4 },
-      { x: 725, w: 64, instability: 0, phase: 0.7 },
+      { x: 245, w: 62, instability: 0, phase: 0, triggered: false, countdown: 2.0, removed: false, respawnTimer: 0 },
+      { x: 400, w: 58, instability: 0, phase: 1.2, triggered: false, countdown: 2.0, removed: false, respawnTimer: 0 },
+      { x: 560, w: 62, instability: 0, phase: 2.4, triggered: false, countdown: 2.0, removed: false, respawnTimer: 0 },
+      { x: 725, w: 64, instability: 0, phase: 0.7, triggered: false, countdown: 2.0, removed: false, respawnTimer: 0 },
     ],
     stars: [],
     gears: [],
@@ -494,9 +494,22 @@
 
   function drawUnstableTiles() {
     for (const tile of state.unstableTiles) {
+      const x = tile.x - tile.w / 2;
+
+      if (tile.removed) {
+        // Open gap in the catwalk
+        ctx.save();
+        ctx.fillStyle = "#090604";
+        ctx.fillRect(x, FLOOR_Y - 1, tile.w, CANVAS_HEIGHT - FLOOR_Y + 2);
+        ctx.strokeStyle = "rgba(184, 137, 62, 0.35)";
+        ctx.setLineDash([4, 4]);
+        ctx.strokeRect(x, FLOOR_Y, tile.w, 12);
+        ctx.restore();
+        continue;
+      }
+
       const active = tile.instability > 0.02;
       const jitterY = active ? Math.sin(tile.phase) * 2.5 * tile.instability : 0;
-      const x = tile.x - tile.w / 2;
       const y = FLOOR_Y + jitterY;
 
       ctx.save();
@@ -511,7 +524,7 @@
       ctx.fill();
       ctx.stroke();
 
-      // Warning seam & glow when stepped on
+      // Warning seam & countdown when triggered
       if (active) {
         ctx.strokeStyle = `rgba(253, 224, 71, ${(0.4 + 0.6 * tile.instability).toFixed(2)})`;
         ctx.lineWidth = 1.5;
@@ -521,6 +534,13 @@
         ctx.lineTo(x + tile.w * 0.7, y + 9);
         ctx.lineTo(x + tile.w - 8, y + 5);
         ctx.stroke();
+      }
+
+      if (tile.triggered) {
+        ctx.font = "600 10px Georgia, serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#fde047";
+        ctx.fillText(`${Math.max(0, tile.countdown).toFixed(1)}s`, tile.x, y - 6);
       }
       ctx.restore();
     }
@@ -908,24 +928,60 @@
       player.vx = 0;
     }
 
-    if (!player.onGround) {
-      player.vy += player.gravity * dt;
-      player.y += player.vy * dt;
-      if (player.y >= FLOOR_Y) {
-        player.y = FLOOR_Y;
-        player.vy = 0;
-        player.onGround = true;
+    // Update unstable floor tiles (2s countdown -> temporary removal)
+    for (const tile of state.unstableTiles) {
+      if (tile.removed) {
+        tile.respawnTimer -= dt;
+        if (tile.respawnTimer <= 0) {
+          tile.removed = false;
+          tile.triggered = false;
+          tile.countdown = 2.0;
+          tile.instability = 0;
+        }
+        continue;
+      }
+
+      const steppedOn = player.onGround && Math.abs(player.x - tile.x) <= tile.w / 2;
+      if (steppedOn && !tile.triggered) {
+        tile.triggered = true;
+        tile.countdown = 2.0;
+      }
+
+      if (tile.triggered) {
+        tile.countdown -= dt;
+        tile.instability = Math.min(1, 1 - tile.countdown / 2.0 + 0.25);
+        tile.phase += dt * 36;
+        if (tile.countdown <= 0) {
+          tile.removed = true;
+          tile.respawnTimer = 3.5;
+        }
+      } else {
+        tile.instability = Math.max(0, tile.instability - dt * 2.0);
       }
     }
 
-    // Update unstable floor tiles
-    for (const tile of state.unstableTiles) {
-      const steppedOn = player.onGround && Math.abs(player.x - tile.x) <= tile.w / 2;
-      if (steppedOn) {
-        tile.instability = Math.min(1, tile.instability + dt * 3.2);
-        tile.phase += dt * 36;
-      } else {
-        tile.instability = Math.max(0, tile.instability - dt * 2.0);
+    // Check floor collision (fall through removed unstable tiles)
+    const overRemovedTile = state.unstableTiles.some(
+      (t) => t.removed && Math.abs(player.x - t.x) <= t.w / 2
+    );
+    if (player.onGround && overRemovedTile) {
+      player.onGround = false;
+    }
+
+    if (!player.onGround) {
+      player.vy += player.gravity * dt;
+      player.y += player.vy * dt;
+      if (!overRemovedTile && player.y >= FLOOR_Y && player.y <= FLOOR_Y + 24 && player.vy >= 0) {
+        player.y = FLOOR_Y;
+        player.vy = 0;
+        player.onGround = true;
+      } else if (player.y > CANVAS_HEIGHT + 40) {
+        // Respawn safely on the catwalk
+        player.x = 210;
+        player.y = FLOOR_Y;
+        player.vx = 0;
+        player.vy = 0;
+        player.onGround = true;
       }
     }
 
