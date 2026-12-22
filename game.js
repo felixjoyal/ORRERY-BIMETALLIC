@@ -36,6 +36,15 @@
       { x: 560, w: 62, instability: 0, phase: 2.4, triggered: false, countdown: 2.0, removed: false, respawnTimer: 0 },
       { x: 725, w: 64, instability: 0, phase: 0.7, triggered: false, countdown: 2.0, removed: false, respawnTimer: 0 },
     ],
+    platforms: [
+      { x: 160, y: 418, w: 110, h: 10 },
+      { x: 480, y: 388, w: 120, h: 10 },
+      { x: 775, y: 418, w: 110, h: 10 },
+    ],
+    obstacles: [
+      { x: 360, baseY: FLOOR_Y - 18, y: FLOOR_Y - 18, w: 22, h: 24, amp: 26, speed: 2.2, phase: 0 },
+      { x: 600, baseY: FLOOR_Y - 18, y: FLOOR_Y - 18, w: 22, h: 24, amp: 26, speed: 2.6, phase: 1.8 },
+    ],
     stars: [],
     gears: [],
     rings: [],
@@ -492,7 +501,50 @@
     ctx.restore();
   }
 
+  function drawPlatforms() {
+    for (const plat of state.platforms) {
+      const x = plat.x - plat.w / 2;
+      ctx.save();
+      ctx.fillStyle = "#3a2814";
+      ctx.strokeStyle = "#d4a656";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(x, plat.y, plat.w, plat.h, 3);
+      ctx.fill();
+      ctx.stroke();
+
+      // Rivets
+      ctx.fillStyle = "#e5ba68";
+      ctx.beginPath();
+      ctx.arc(x + 8, plat.y + plat.h / 2, 2, 0, Math.PI * 2);
+      ctx.arc(x + plat.w - 8, plat.y + plat.h / 2, 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawObstacles() {
+    for (const obs of state.obstacles) {
+      const x = obs.x - obs.w / 2;
+      const y = obs.y - obs.h / 2;
+      ctx.save();
+      ctx.fillStyle = "#7f1d1d";
+      ctx.strokeStyle = "#f87171";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(x, y, obs.w, obs.h, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Brass hazard stripe
+      ctx.fillStyle = "#eab308";
+      ctx.fillRect(x + 4, y + obs.h / 2 - 2, obs.w - 8, 4);
+      ctx.restore();
+    }
+  }
+
   function drawUnstableTiles() {
+    // Update unstable floor tiles (2s countdown -> temporary removal)
     for (const tile of state.unstableTiles) {
       const x = tile.x - tile.w / 2;
 
@@ -928,6 +980,9 @@
       player.vx = 0;
     }
 
+    for (const obs of state.obstacles) {
+      obs.y = obs.baseY - Math.abs(Math.sin(state.time * obs.speed + obs.phase)) * obs.amp;
+    }
     // Update unstable floor tiles (2s countdown -> temporary removal)
     for (const tile of state.unstableTiles) {
       if (tile.removed) {
@@ -960,18 +1015,33 @@
       }
     }
 
-    // Check floor collision (fall through removed unstable tiles)
+    // Check floor, platform, and unstable tile collisions
+    const prevY = player.y;
     const overRemovedTile = state.unstableTiles.some(
       (t) => t.removed && Math.abs(player.x - t.x) <= t.w / 2
     );
-    if (player.onGround && overRemovedTile) {
+
+    const standingPlatform = state.platforms.find(
+      (plat) =>
+        Math.abs(player.x - plat.x) <= plat.w / 2 + 6 &&
+        prevY <= plat.y + 4 &&
+        player.y + player.vy * dt >= plat.y &&
+        player.vy >= 0
+    );
+
+    if (player.onGround && !standingPlatform && overRemovedTile && Math.abs(player.y - FLOOR_Y) < 4) {
       player.onGround = false;
     }
 
     if (!player.onGround) {
       player.vy += player.gravity * dt;
       player.y += player.vy * dt;
-      if (!overRemovedTile && player.y >= FLOOR_Y && player.y <= FLOOR_Y + 24 && player.vy >= 0) {
+
+      if (standingPlatform) {
+        player.y = standingPlatform.y;
+        player.vy = 0;
+        player.onGround = true;
+      } else if (!overRemovedTile && player.y >= FLOOR_Y && player.y <= FLOOR_Y + 24 && player.vy >= 0) {
         player.y = FLOOR_Y;
         player.vy = 0;
         player.onGround = true;
@@ -982,6 +1052,26 @@
         player.vx = 0;
         player.vy = 0;
         player.onGround = true;
+      }
+    } else if (player.y < FLOOR_Y) {
+      // Walked off an elevated platform
+      const stillOnPlat = state.platforms.some(
+        (plat) => Math.abs(player.x - plat.x) <= plat.w / 2 + 6 && Math.abs(player.y - plat.y) < 4
+      );
+      if (!stillOnPlat) {
+        player.onGround = false;
+      }
+    }
+
+    // Mechanical obstacle AABB collision (knockback)
+    for (const obs of state.obstacles) {
+      const hitX = Math.abs(player.x - obs.x) < obs.w / 2 + 10;
+      const hitY = player.y > obs.y - obs.h / 2 && player.y - 44 < obs.y + obs.h / 2;
+      if (hitX && hitY) {
+        const pushDir = player.x < obs.x ? -1 : 1;
+        player.vx = pushDir * 240;
+        player.vy = -210;
+        player.onGround = false;
       }
     }
 
@@ -1057,7 +1147,9 @@
     ctx.lineTo(CANVAS_WIDTH, FLOOR_Y);
     ctx.stroke();
 
+    drawPlatforms();
     drawUnstableTiles();
+    drawObstacles();
     drawCircuitLatches();
     drawPlayer();
     drawHUD();
